@@ -14,10 +14,10 @@ resources:
 
 images:
 - name: 130954244866.dkr.ecr.ap-northeast-2.amazonaws.com/iot-streaming-platform/alerting-service
-  newTag: 24953d6e89aa71130d1719070ddbb7b97fb9349d
+  newTag: ea8904f
 - name: 130954244866.dkr.ecr.ap-northeast-2.amazonaws.com/iot-streaming-platform/ingestion-api
-  newTag: 24953d6e89aa71130d1719070ddbb7b97fb9349d
+  newTag: ea8904f
 - name: 130954244866.dkr.ecr.ap-northeast-2.amazonaws.com/iot-streaming-platform/read-api
-  newTag: 24953d6e89aa71130d1719070ddbb7b97fb9349d
+  newTag: ea8904f
 - name: 130954244866.dkr.ecr.ap-northeast-2.amazonaws.com/iot-streaming-platform/stream-processor
-  newTag: 24953d6e89aa71130d1719070ddbb7b97fb9349d
+  newTag: ea8904f
