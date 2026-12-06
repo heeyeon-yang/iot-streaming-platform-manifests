@@ -1,0 +1,58 @@
+# kube-prometheus-stack sized for a 2-node t3.small cluster (2-day retention, small
+# requests). Enough to run the dashboards and alert rules in base/monitoring/
+# during a load or failure test session.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 87.19.0 # pinned; bump deliberately
+    helm:
+      valuesObject:
+        # Scrape PodMonitors / rules from every namespace, not only ones labelled for this release.
+        prometheus:
+          prometheusSpec:
+            podMonitorSelectorNilUsesHelmValues: false
+            serviceMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            retention: 2d
+            resources:
+              requests: { cpu: 100m, memory: 400Mi }
+              limits: { memory: 800Mi }
+        alertmanager:
+          alertmanagerSpec:
+            resources:
+              requests: { cpu: 10m, memory: 32Mi }
+        grafana:
+          adminPassword: "" # random; read it from the grafana secret
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+          sidecar:
+            dashboards:
+              enabled: true
+              label: grafana_dashboard
+              searchNamespace: ALL
+        kubeStateMetrics:
+          enabled: true
+        nodeExporter:
+          enabled: true
+        # EKS manages these components; their endpoints aren't scrapeable.
+        kubeControllerManager: { enabled: false }
+        kubeScheduler: { enabled: false }
+        kubeEtcd: { enabled: false }
+        kubeProxy: { enabled: false }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true # the Prometheus Operator CRDs are too large for client-side apply

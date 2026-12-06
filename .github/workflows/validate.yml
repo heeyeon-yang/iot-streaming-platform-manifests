@@ -20,7 +20,9 @@ jobs:
         run: kustomize build base > rendered.yaml
 
       - name: Schema check (kubeconform)
-        run: kubeconform -strict -summary -kubernetes-version 1.31.0 rendered.yaml
+        run: |
+          CRDS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          kubeconform -strict -summary -kubernetes-version 1.31.0 -schema-location default -schema-location "$CRDS" rendered.yaml argocd/
 
       - name: Security and best-practice scan (Checkov)
         uses: bridgecrewio/checkov-action@v12

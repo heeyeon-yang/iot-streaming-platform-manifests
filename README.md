@@ -9,11 +9,22 @@ Everything under `base/` is Kustomize manifests, and image tags here are updated
 ## Layout
 
 - `argocd/application.yaml` — the ArgoCD Application. Points at this repo's `base/` path, targets the `iot-streaming` namespace, syncs with `automated + prune + selfHeal` so cluster state can't drift from what's committed here.
+- `argocd/monitoring.yaml` + `argocd/platform-project.yaml` — kube-prometheus-stack (Prometheus, Alertmanager, Grafana) as its own ArgoCD Application in a separate `platform` project, since it needs cluster-scoped resources the app project isn't allowed to create.
 - `argocd/appproject.yaml` — a scoped AppProject (this repo only, `iot-streaming` namespace only). Core-install doesn't create the `default` project, so it's declared here instead of created by hand.
 - `base/` — namespace, service accounts, services, configmap, and deployments for the four services (ingestion-api, read-api, stream-processor, alerting-service), plus:
   - `hpa.yaml` — CPU-based autoscaling for the two HTTP APIs (2 to 5 / 2 to 4 replicas). Needs metrics-server.
   - `pdb.yaml` — keeps one API replica up during node drains and node group upgrades.
+  - `monitoring/` — a PodMonitor that scrapes `/metrics` from all four services, PrometheusRules (consumer lag, consumer stuck, DLQ, ingest error rate, p95 latency, restart loops), and the Grafana dashboard as a ConfigMap.
   - `networkpolicies.yaml` — default deny, then only DNS + HTTPS egress and each service's own port for ingress. Enforced by the VPC CNI network policy agent.
+
+## Bootstrap
+
+```bash
+# ArgoCD core-install already running in the `argocd` namespace
+kubectl apply -f argocd/
+```
+
+That creates both AppProjects and both Applications; everything after that comes from git.
 
 ## Workload defaults
 

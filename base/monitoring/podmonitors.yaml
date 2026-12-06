@@ -1,0 +1,20 @@
+# Prometheus (kube-prometheus-stack, see argocd/monitoring.yaml) scrapes every pod in
+# this namespace that has a container port named `http` at /metrics.
+# Node APIs serve /metrics on their app port; Python consumers on :8080.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: iot-streaming
+  namespace: iot-streaming
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [ingestion-api, read-api, stream-processor, alerting-service]
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

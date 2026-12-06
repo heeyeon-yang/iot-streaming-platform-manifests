@@ -57,7 +57,7 @@ spec:
                 name: iot-streaming-config
           readinessProbe:
             httpGet:
-              path: /health
+              path: /ready
               port: http
             periodSeconds: 5
             failureThreshold: 3
@@ -137,7 +137,7 @@ spec:
                 name: iot-streaming-config
           readinessProbe:
             httpGet:
-              path: /health
+              path: /ready
               port: http
             periodSeconds: 5
             failureThreshold: 3
