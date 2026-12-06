@@ -4,10 +4,10 @@ metadata:
   name: iot-streaming-platform
   namespace: argocd
 spec:
-  project: default
+  project: iot-streaming
   source:
     repoURL: 'https://github.com/heeyeon-yang/iot-streaming-platform-manifests.git'
-    targetRevision: HEAD
+    targetRevision: main
     path: base
   destination:
     server: 'https://kubernetes.default.svc'
@@ -16,3 +16,18 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+  # HPA owns spec.replicas on the API deployments; don't treat that as drift.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas

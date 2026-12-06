@@ -7,3 +7,9 @@ data:
   AWS_REGION: "ap-northeast-2"
   KINESIS_STREAM_NAME: "iot-sensor-data"
   DYNAMODB_TABLE_NAME: "sensor-readings"
+  # Kinesis consumer checkpoints (one row per consumer + shard)
+  CHECKPOINT_TABLE_NAME: "iot-streaming-checkpoints"
+  # Records that keep failing after retries are parked here instead of blocking the shard
+  DLQ_QUEUE_NAME: "iot-streaming-dlq"
+  POLL_INTERVAL_SECONDS: "1"
+  LOG_FORMAT: "json"

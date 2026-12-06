@@ -1,10 +1,25 @@
+# Common hardening applied to every workload:
+# - readiness/liveness probes wired to the /health endpoints each service exposes
+# - non-root, read-only root filesystem, all Linux capabilities dropped
+# - topology spread so replicas don't all land on the same node
+# HTTP services (ingestion-api, read-api) have no `replicas` field: their HPA owns
+# the replica count, and leaving it here would make ArgoCD fight the HPA.
+# Kinesis consumers stay at 1 replica on purpose: two pods reading the same shard
+# without lease coordination would double-process every record.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ingestion-api
   namespace: iot-streaming
+  labels:
+    app: ingestion-api
 spec:
-  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: ingestion-api
@@ -14,29 +29,74 @@ spec:
         app: ingestion-api
     spec:
       serviceAccountName: ingestion-api
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: ingestion-api
       containers:
         - name: ingestion-api
           image: 130954244866.dkr.ecr.ap-northeast-2.amazonaws.com/iot-streaming-platform/ingestion-api:latest
           ports:
-            - containerPort: 3000
+            - name: http
+              containerPort: 3000
           envFrom:
             - configMapRef:
                 name: iot-streaming-config
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               cpu: 100m
               memory: 128Mi
             limits:
-              cpu: 250m
               memory: 256Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: read-api
   namespace: iot-streaming
+  labels:
+    app: read-api
 spec:
-  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: read-api
@@ -46,29 +106,75 @@ spec:
         app: read-api
     spec:
       serviceAccountName: read-api
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: read-api
       containers:
         - name: read-api
           image: 130954244866.dkr.ecr.ap-northeast-2.amazonaws.com/iot-streaming-platform/read-api:latest
           ports:
-            - containerPort: 3001
+            - name: http
+              containerPort: 3001
           envFrom:
             - configMapRef:
                 name: iot-streaming-config
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               cpu: 100m
               memory: 128Mi
             limits:
-              cpu: 250m
               memory: 256Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: stream-processor
   namespace: iot-streaming
+  labels:
+    app: stream-processor
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  # Recreate, not RollingUpdate: never run two consumers on the same shard at once.
+  # The checkpoint table lets the new pod resume where the old one stopped,
+  # so the short gap costs latency, not data.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: stream-processor
@@ -78,27 +184,67 @@ spec:
         app: stream-processor
     spec:
       serviceAccountName: stream-processor
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: stream-processor
           image: 130954244866.dkr.ecr.ap-northeast-2.amazonaws.com/iot-streaming-platform/stream-processor:latest
+          ports:
+            - name: http
+              containerPort: 8080
           envFrom:
             - configMapRef:
                 name: iot-streaming-config
+          env:
+            - name: CONSUMER_NAME
+              value: stream-processor
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               cpu: 100m
               memory: 128Mi
             limits:
-              cpu: 250m
               memory: 256Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: alerting-service
   namespace: iot-streaming
+  labels:
+    app: alerting-service
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: alerting-service
@@ -108,18 +254,53 @@ spec:
         app: alerting-service
     spec:
       serviceAccountName: alerting-service
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: alerting-service
           image: 130954244866.dkr.ecr.ap-northeast-2.amazonaws.com/iot-streaming-platform/alerting-service:latest
+          ports:
+            - name: http
+              containerPort: 8080
           envFrom:
             - configMapRef:
                 name: iot-streaming-config
             - secretRef:
                 name: alerting-secrets
+          env:
+            - name: CONSUMER_NAME
+              value: alerting-service
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               cpu: 100m
               memory: 128Mi
             limits:
-              cpu: 250m
               memory: 256Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

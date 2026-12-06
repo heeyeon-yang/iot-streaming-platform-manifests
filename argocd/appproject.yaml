@@ -1,0 +1,23 @@
+# ArgoCD core-install does not create the `default` AppProject, which is why the
+# Application sat at Unknown until one was created by hand. Declaring a scoped
+# project here makes the bootstrap reproducible and limits what this app may touch:
+# only this repo, only the iot-streaming namespace, no cluster-scoped resources
+# except the Namespace itself.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: iot-streaming
+  namespace: argocd
+spec:
+  description: IoT streaming platform workloads
+  sourceRepos:
+    - https://github.com/heeyeon-yang/iot-streaming-platform-manifests.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: iot-streaming
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"

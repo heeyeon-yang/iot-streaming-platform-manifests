@@ -1,0 +1,33 @@
+name: Validate manifests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kustomize and kubeconform
+        run: |
+          curl -sSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_amd64.tar.gz | tar xz -C /usr/local/bin
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz -C /usr/local/bin
+
+      - name: Render
+        run: kustomize build base > rendered.yaml
+
+      - name: Schema check (kubeconform)
+        run: kubeconform -strict -summary -kubernetes-version 1.31.0 rendered.yaml
+
+      - name: Security and best-practice scan (Checkov)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          file: rendered.yaml
+          framework: kubernetes
+          quiet: true
+          # CKV_K8S_14/43: image tag/digest is pinned by kustomize at render time (git SHA)
+          # CKV_K8S_11: CPU limits intentionally omitted to avoid CFS throttling; requests are set
+          skip_check: CKV_K8S_14,CKV_K8S_43,CKV_K8S_11
