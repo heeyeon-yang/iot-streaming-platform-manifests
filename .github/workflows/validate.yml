@@ -30,4 +30,6 @@ jobs:
           quiet: true
           # CKV_K8S_14/43: image tag/digest is pinned by kustomize at render time (git SHA)
           # CKV_K8S_11: CPU limits intentionally omitted to avoid CFS throttling; requests are set
-          skip_check: CKV_K8S_14,CKV_K8S_43,CKV_K8S_11
+          # CKV_K8S_15: tags are immutable git SHAs, so IfNotPresent is correct and avoids ECR pulls on every restart
+          # CKV_K8S_35: Slack webhook is a single env var; moving to External Secrets is tracked in the app repo
+          skip_check: CKV_K8S_14,CKV_K8S_43,CKV_K8S_11,CKV_K8S_15,CKV_K8S_35

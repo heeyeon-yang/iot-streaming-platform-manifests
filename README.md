@@ -21,7 +21,7 @@ Everything under `base/` is Kustomize manifests, and image tags here are updated
 |---|---|---|
 | Replicas | HPA, min 2 | 1, `Recreate` strategy |
 | Probes | readiness + liveness on `/health` | readiness + liveness on `:8080/health` |
-| Security | non-root, read-only root FS, all capabilities dropped, seccomp RuntimeDefault | same |
+| Security | non-root (UID 10001), read-only root FS, all capabilities dropped, seccomp RuntimeDefault | same |
 | Resources | requests set, memory limit only | same |
 
 Consumers stay at one replica on purpose: two pods reading the same shard without lease coordination would process every record twice. `Recreate` stops the old pod before the new one starts, and the checkpoint table lets the new pod pick up from the last processed sequence number, so a deploy costs a few seconds of latency instead of lost or duplicated records.

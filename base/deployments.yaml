@@ -29,11 +29,14 @@ spec:
         app: ingestion-api
     spec:
       serviceAccountName: ingestion-api
+      # IRSA still works: the EKS pod identity webhook mounts its own projected
+      # AWS token. This only stops the Kubernetes API token, which no service uses.
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
+        runAsUser: 10001
+        runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       topologySpreadConstraints:
@@ -106,11 +109,14 @@ spec:
         app: read-api
     spec:
       serviceAccountName: read-api
+      # IRSA still works: the EKS pod identity webhook mounts its own projected
+      # AWS token. This only stops the Kubernetes API token, which no service uses.
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
+        runAsUser: 10001
+        runAsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       topologySpreadConstraints:
@@ -184,6 +190,9 @@ spec:
         app: stream-processor
     spec:
       serviceAccountName: stream-processor
+      # IRSA still works: the EKS pod identity webhook mounts its own projected
+      # AWS token. This only stops the Kubernetes API token, which no service uses.
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
@@ -254,6 +263,9 @@ spec:
         app: alerting-service
     spec:
       serviceAccountName: alerting-service
+      # IRSA still works: the EKS pod identity webhook mounts its own projected
+      # AWS token. This only stops the Kubernetes API token, which no service uses.
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
