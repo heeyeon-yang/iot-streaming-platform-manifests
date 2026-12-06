@@ -1,0 +1,89 @@
+# Enforced by the VPC CNI's network policy agent (enableNetworkPolicy=true on the
+# vpc-cni add-on, set in the app repo's Terraform).
+#
+# Model: deny everything by default, then open only what each service needs.
+# - ingress: only the two HTTP APIs accept traffic on their app port; the Kinesis
+#   consumers accept nothing except probes/metrics on 8080.
+# - egress: DNS to kube-dns, and HTTPS (443) out for AWS APIs (Kinesis, DynamoDB,
+#   SQS, STS for IRSA) and the Slack webhook. No pod-to-pod egress is needed,
+#   because services only talk to each other through Kinesis/DynamoDB.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: iot-streaming
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-and-https-egress
+  namespace: iot-streaming
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - ports:
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingestion-api-ingress
+  namespace: iot-streaming
+spec:
+  podSelector:
+    matchLabels:
+      app: ingestion-api
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-read-api-ingress
+  namespace: iot-streaming
+spec:
+  podSelector:
+    matchLabels:
+      app: read-api
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 3001
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-worker-health-and-metrics
+  namespace: iot-streaming
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["stream-processor", "alerting-service"]
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080

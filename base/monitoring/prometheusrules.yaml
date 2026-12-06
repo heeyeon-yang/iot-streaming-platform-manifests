@@ -1,0 +1,68 @@
+# Alerts on the things that actually matter for this pipeline: is data getting in,
+# is it getting through, and is anything being dropped.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: iot-streaming
+  namespace: iot-streaming
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: iot-streaming.pipeline
+      rules:
+        - alert: ConsumerFallingBehind
+          expr: max by (consumer) (iot_consumer_millis_behind_latest) > 60000
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.consumer }} is more than 60s behind the stream"
+            runbook: "docs/runbooks/consumer-lag.md"
+
+        - alert: ConsumerNotCheckpointing
+          # Records are arriving but no checkpoint has been written for 5 minutes.
+          expr: |
+            (time() - max by (consumer) (iot_consumer_last_checkpoint_timestamp_seconds) > 300)
+            and on() sum(rate(iot_ingest_records_total{result="accepted"}[5m])) > 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.consumer }} stopped making progress"
+            runbook: "docs/runbooks/consumer-lag.md"
+
+        - alert: RecordsDeadLettered
+          expr: sum by (consumer) (increase(iot_consumer_records_total{result="dlq"}[10m])) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.consumer }} sent {{ $value }} records to the DLQ in 10m"
+            runbook: "docs/runbooks/dlq.md"
+
+        - alert: IngestErrorRateHigh
+          expr: |
+            sum(rate(iot_ingest_records_total{result="failed"}[5m]))
+              / clamp_min(sum(rate(iot_ingest_records_total[5m])), 1e-9) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "More than 5% of ingest requests fail to reach Kinesis"
+            runbook: "docs/runbooks/ingest-errors.md"
+
+        - alert: IngestLatencyP95High
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(iot_ingest_request_duration_seconds_bucket{route="/ingest"}[5m]))) > 0.5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ingestion-api p95 latency above 500ms"
+
+        - alert: PodRestartingOften
+          expr: increase(kube_pod_container_status_restarts_total{namespace="iot-streaming"}[30m]) > 3
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.pod }} restarted {{ $value }} times in 30m"

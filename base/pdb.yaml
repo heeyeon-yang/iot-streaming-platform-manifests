@@ -1,0 +1,23 @@
+# Keep at least one replica of each API serving during voluntary disruptions
+# (node drain, node group upgrade, Cluster Autoscaler scale-in).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ingestion-api
+  namespace: iot-streaming
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: ingestion-api
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: read-api
+  namespace: iot-streaming
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: read-api

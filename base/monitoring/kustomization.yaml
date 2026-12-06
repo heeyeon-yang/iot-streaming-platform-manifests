@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - podmonitors.yaml
+  - prometheusrules.yaml
+configMapGenerator:
+  # Picked up by the Grafana sidecar (label grafana_dashboard=1, all namespaces).
+  - name: iot-streaming-dashboard
+    namespace: iot-streaming
+    files:
+      - iot-streaming.json=dashboards/iot-streaming.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
