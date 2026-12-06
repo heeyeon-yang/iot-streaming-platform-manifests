@@ -7,7 +7,7 @@ spec:
   project: iot-streaming
   source:
     repoURL: 'https://github.com/heeyeon-yang/iot-streaming-platform-manifests.git'
-    targetRevision: feat/production-readiness
+    targetRevision: main
     path: base
   destination:
     server: 'https://kubernetes.default.svc'
